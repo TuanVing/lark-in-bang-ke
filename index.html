@@ -103,6 +103,7 @@ button.link{border:0;background:none;color:var(--accent);padding:0;height:auto}
     <button type="button" id="addSigner">+ Thêm người ký</button>
   </section>
 
+  <p class="muted" style="margin-top:14px">Phiên bản 1.5 (01/12/2026)</p>
   <div id="fallback">
     <p class="muted">Không mở được cửa sổ in. Bạn có thể tải file in về rồi mở bằng trình duyệt để in:</p>
     <a id="dlLink" download="bang-ke.html">Tải file bản in (.html)</a>
@@ -389,9 +390,11 @@ function computeDateCols() {
     if (DATE_TYPES.has(c.type)) { S.dateCols.add(c.id); continue; }
     let dates = 0, other = 0;
     for (const r of S.rows) {
+      const raw = r.raw[c.id];
       const s = String(r.str[c.id] ?? '').trim();
-      if (!s) continue;
-      if (DATE_STR_RE.test(s) && s.length <= 24) dates++; else other++;
+      const ts = typeof raw === 'number' ? raw : (Array.isArray(raw) && raw.length && typeof raw[0] === 'number' ? raw[0] : null);
+      if (ts != null) { if (ts > 1e12 && ts < 1e13) dates++; else other++; }
+      else if (s) { if (DATE_STR_RE.test(s) && s.length <= 24) dates++; else other++; }
       if (other) break;
     }
     if (dates > 0 && other === 0) S.dateCols.add(c.id);
@@ -578,7 +581,7 @@ function buildPrintHtml() {
     if (m) return m[1];
     const raw = r.raw[c.id];
     const ts = typeof raw === 'number' ? raw : (Array.isArray(raw) && typeof raw[0] === 'number' ? raw[0] : null);
-    if (ts != null && isFinite(ts) && ts > 1e11) { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+    if (ts != null && isFinite(ts) && ts > 1e12) { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
     return s;
   };
   const body = rows.map((r, i) => `<tr>${st.showStt ? `<td class="c">${i + 1}</td>` : ''}${cols.map((c) => {
