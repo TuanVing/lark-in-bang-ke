@@ -440,7 +440,8 @@ function filteredRows() {
 
 function sumCols() {
   const names = S.settings.sumFieldNames;
-  return S.cols.filter((c) => S.numericCols.has(c.id) && (names ? names.includes(c.name) : !/đơn giá|giá|mã|điện thoại|sđt/i.test(c.name)));
+  if (!names) { const mc = moneyCol(); return mc ? [mc] : []; }
+  return S.cols.filter((c) => S.numericCols.has(c.id) && names.includes(c.name));
 }
 
 function moneyCol() {
