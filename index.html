@@ -86,6 +86,7 @@ button.link{border:0;background:none;color:var(--accent);padding:0;height:auto}
     <div class="chks">
       <label class="chk"><input type="checkbox" id="showStt"> Cột STT</label>
       <label class="chk"><input type="checkbox" id="showWords"> Số tiền bằng chữ</label>
+      <label class="chk"><input type="checkbox" id="timeOnly"> Cột ngày giờ chỉ in giờ</label>
     </div>
     <label class="f" style="margin-top:8px"><span>Độ rộng cột</span><select id="colWidthMode"><option value="view">Theo độ rộng cột trong view Lark</option><option value="auto">Tự động theo nội dung</option></select></label>
     <p class="muted" style="margin:-4px 0 8px">Muốn đổi: kéo mép cột trong view rồi bấm "Tải lại dữ liệu".</p>
@@ -123,7 +124,7 @@ const DEFAULTS = {
   dateFieldName: 'Ngày',
   sumFieldNames: null,
   moneyFieldName: 'Thành tiền',
-  showStt: true, showWords: true,
+  showStt: true, showWords: true, timeOnly: true,
   orientation: 'landscape', fontSize: '9.5', colWidthMode: 'view',
   place: '',
   signers: [
@@ -352,7 +353,7 @@ function loadDemo() {
   const pos = [['Phục vụ', 35000], ['Chảo', 80000], ['Thớt', 50000]];
   const cols = ['Mã số', 'Vị trí làm', 'Giờ vào', 'Giờ về', 'Tổng giờ', 'Nghỉ', 'Tăng ca', 'Thành giờ', 'Đơn giá', 'Đổ vỡ', 'Thành tiền', 'Ghi chú'];
   const demoWidths = [300, 90, 120, 120, 70, 60, 60, 70, 90, 80, 110, 120];
-  S.cols = cols.map((name, i) => ({ id: 'f' + i, name, width: demoWidths[i] }));
+  S.cols = cols.map((name, i) => ({ id: 'f' + i, name, width: demoWidths[i], type: i === 2 || i === 3 ? 5 : undefined }));
   S.allFields = [...S.cols, { id: 'fd', name: 'Ngày', type: 5 }];
   S.rows = [];
   let seed = 7;
@@ -365,7 +366,7 @@ function loadDemo() {
     const d = `2026/11/${pad(day)}`;
     const inT = new Date(2026, 10, day, startH, startM), outT = new Date(inT.getTime() + hours * 3600e3);
     const t = (x) => `${x.getFullYear()}/${pad(x.getMonth() + 1)}/${pad(x.getDate())} ${pad(x.getHours())}:${pad(x.getMinutes())}`;
-    const raw = { f0: null, f4: hours, f5: off || null, f6: ot || null, f7: paid, f8: price, f9: broke || null, f10: money, fd: new Date(2026, 10, day).getTime() };
+    const raw = { f0: null, f2: inT.getTime(), f3: outT.getTime(), f4: hours, f5: off || null, f6: ot || null, f7: paid, f8: price, f9: broke || null, f10: money, fd: new Date(2026, 10, day).getTime() };
     const str = { f0: `${name} - ${p} - ${pad(day)}/11/2026 - Ca ${pad(startH)}:00`, f1: p, f2: t(inT), f3: t(outT), f4: hours.toFixed(1), f5: off ? off.toFixed(1) : '', f6: ot ? String(ot) : '', f7: paid.toFixed(1), f8: '₫' + price.toLocaleString('en-US'), f9: broke ? '₫' + broke.toLocaleString('en-US') : '', f10: '₫' + money.toLocaleString('en-US'), f11: broke ? 'Làm vỡ 2 bát' : '' };
     S.rows.push({ id: 'r' + i, raw, str, sortKey: inT.getTime() });
   }
@@ -480,6 +481,7 @@ function fillForm() {
   for (const k of ['title', 'company', 'companySub', 'place']) $('#' + k).value = st[k] || '';
   $('#showStt').checked = !!st.showStt;
   $('#showWords').checked = !!st.showWords;
+  $('#timeOnly').checked = st.timeOnly !== false;
   $('#orientation').value = st.orientation;
   $('#fontSize').value = st.fontSize;
   $('#colWidthMode').value = st.colWidthMode || 'view';
@@ -546,9 +548,20 @@ function buildPrintHtml() {
     colgroup = `<colgroup>${st.showStt ? `<col style="width:${pct(sttW)}">` : ''}${cols.map((c) => `<col style="width:${pct(c.width)}">`).join('')}</colgroup>`;
   }
   const head = `<tr>${st.showStt ? '<th class="stt">STT</th>' : ''}${cols.map((c) => `<th>${esc(c.name)}</th>`).join('')}</tr>`;
+  const DATE_TYPES = new Set([5, 1001, 1002]);
+  const timeOnly = st.timeOnly !== false;
+  const display = (r, c) => {
+    const s = r.str[c.id] ?? cellText(r.raw[c.id]);
+    if (!timeOnly || !DATE_TYPES.has(c.type)) return s;
+    const raw = r.raw[c.id];
+    if (typeof raw === 'number' && isFinite(raw)) { const d = new Date(raw); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+    const m = String(s || '').match(/\b(\d{1,2}:\d{2})(?::\d{2})?\b/);
+    return m ? m[1] : s;
+  };
   const body = rows.map((r, i) => `<tr>${st.showStt ? `<td class="c">${i + 1}</td>` : ''}${cols.map((c) => {
-    const v = r.str[c.id] ?? cellText(r.raw[c.id]);
-    return `<td class="${isNum(c) ? 'num' : ''}">${esc(v).replace(/\n/g, '<br>')}</td>`;
+    const v = display(r, c);
+    const cls = isNum(c) ? 'num' : (timeOnly && DATE_TYPES.has(c.type) ? 'c' : '');
+    return `<td class="${cls}">${esc(v).replace(/\n/g, '<br>')}</td>`;
   }).join('')}</tr>`).join('');
 
   let firstSum = cols.findIndex((c) => tot[c.id]);
@@ -643,7 +656,7 @@ function bindEvents() {
   $('#toDate').addEventListener('change', refreshStats);
   document.querySelectorAll('[data-range]').forEach((b) => b.addEventListener('click', () => setRange(b.dataset.range)));
   for (const k of ['title', 'company', 'companySub', 'place']) $('#' + k).addEventListener('input', (e) => { S.settings[k] = e.target.value; saveSettings(); });
-  for (const k of ['showStt', 'showWords']) $('#' + k).addEventListener('change', (e) => { S.settings[k] = e.target.checked; saveSettings(); });
+  for (const k of ['showStt', 'showWords', 'timeOnly']) $('#' + k).addEventListener('change', (e) => { S.settings[k] = e.target.checked; saveSettings(); });
   for (const k of ['orientation', 'fontSize', 'colWidthMode']) $('#' + k).addEventListener('change', (e) => { S.settings[k] = e.target.value; saveSettings(); });
   $('#sumCols').addEventListener('change', () => {
     S.settings.sumFieldNames = [...document.querySelectorAll('[data-sum]')].filter((x) => x.checked).map((x) => x.dataset.sum);
