@@ -135,7 +135,7 @@ const DEFAULTS = {
   tableId: '', viewId: ''
 };
 
-const S = { demo: false, bitable: null, table: null, view: null, viewName: '', cols: [], allFields: [], rows: [], numericCols: new Set(), settings: structuredClone(DEFAULTS) };
+const S = { demo: false, bitable: null, table: null, view: null, viewName: '', cols: [], allFields: [], rows: [], numericCols: new Set(), dateCols: new Set(), settings: structuredClone(DEFAULTS) };
 
 /* ---------- helpers ---------- */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -379,11 +379,31 @@ function loadDemo() {
 }
 
 /* ---------- derived data ---------- */
+const DATE_TYPES = new Set([5, 1001, 1002]);
+const DATE_STR_RE = /\d{4}[\/\-.]\d{1,2}[\/\-.]\d{1,2}|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{4}/;
+
+/* A column is a date/time column if its field type says so, or every non-empty displayed value looks like a date. */
+function computeDateCols() {
+  S.dateCols = new Set();
+  for (const c of S.cols) {
+    if (DATE_TYPES.has(c.type)) { S.dateCols.add(c.id); continue; }
+    let dates = 0, other = 0;
+    for (const r of S.rows) {
+      const s = String(r.str[c.id] ?? '').trim();
+      if (!s) continue;
+      if (DATE_STR_RE.test(s) && s.length <= 24) dates++; else other++;
+      if (other) break;
+    }
+    if (dates > 0 && other === 0) S.dateCols.add(c.id);
+  }
+}
+
 function computeNumericCols() {
+  computeDateCols();
   S.numericCols = new Set();
   for (const c of S.cols) {
     let nums = 0, other = 0;
-    if (NON_NUMERIC_TYPES.has(c.type)) continue;
+    if (NON_NUMERIC_TYPES.has(c.type) || S.dateCols.has(c.id)) continue;
     for (const r of S.rows) {
       const raw = r.raw[c.id], str = r.str[c.id];
       const empty = (raw == null || raw === '' || (Array.isArray(raw) && !raw.length)) && !String(str ?? '').trim();
@@ -548,19 +568,21 @@ function buildPrintHtml() {
     colgroup = `<colgroup>${st.showStt ? `<col style="width:${pct(sttW)}">` : ''}${cols.map((c) => `<col style="width:${pct(c.width)}">`).join('')}</colgroup>`;
   }
   const head = `<tr>${st.showStt ? '<th class="stt">STT</th>' : ''}${cols.map((c) => `<th>${esc(c.name)}</th>`).join('')}</tr>`;
-  const DATE_TYPES = new Set([5, 1001, 1002]);
   const timeOnly = st.timeOnly !== false;
+  const isDateCol = (c) => S.dateCols.has(c.id);
   const display = (r, c) => {
     const s = r.str[c.id] ?? cellText(r.raw[c.id]);
-    if (!timeOnly || !DATE_TYPES.has(c.type)) return s;
-    const raw = r.raw[c.id];
-    if (typeof raw === 'number' && isFinite(raw)) { const d = new Date(raw); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+    if (!timeOnly || !isDateCol(c)) return s;
     const m = String(s || '').match(/\b(\d{1,2}:\d{2})(?::\d{2})?\b/);
-    return m ? m[1] : s;
+    if (m) return m[1];
+    const raw = r.raw[c.id];
+    const ts = typeof raw === 'number' ? raw : (Array.isArray(raw) && typeof raw[0] === 'number' ? raw[0] : null);
+    if (ts != null && isFinite(ts) && ts > 1e11) { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+    return s;
   };
   const body = rows.map((r, i) => `<tr>${st.showStt ? `<td class="c">${i + 1}</td>` : ''}${cols.map((c) => {
     const v = display(r, c);
-    const cls = isNum(c) ? 'num' : (timeOnly && DATE_TYPES.has(c.type) ? 'c' : '');
+    const cls = isNum(c) ? 'num' : (timeOnly && isDateCol(c) ? 'c' : '');
     return `<td class="${cls}">${esc(v).replace(/\n/g, '<br>')}</td>`;
   }).join('')}</tr>`).join('');
 
