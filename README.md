@@ -55,6 +55,13 @@ Cách dưới đây dùng **GitHub Pages**.
 ### Muốn đổi cột in ra?
 Tiện ích in **đúng các cột đang hiện trong view**, theo thứ tự trong view. Muốn thêm, bớt hoặc đổi thứ tự cột thì sửa ngay ở view **Bảng kê thanh toán** trong Lark (Customize Field), không cần sửa mã.
 
+### Muốn chỉnh độ rộng cột?
+Mặc định, bản in chia độ rộng các cột **theo đúng tỷ lệ độ rộng cột trong view** (mục "Độ rộng cột" trong tiện ích: *Theo độ rộng cột trong view Lark*).
+1. Trong view **Bảng kê thanh toán**, rê chuột vào mép phải tiêu đề cột rồi kéo cho rộng hoặc hẹp.
+2. Trong tiện ích, bấm **Tải lại dữ liệu** rồi **Xem trước và in**.
+
+Chọn *Tự động theo nội dung* nếu muốn trình duyệt tự chia cột.
+
 ---
 
 ## Nếu gặp lỗi

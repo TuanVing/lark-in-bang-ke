@@ -87,6 +87,8 @@ button.link{border:0;background:none;color:var(--accent);padding:0;height:auto}
       <label class="chk"><input type="checkbox" id="showStt"> Cột STT</label>
       <label class="chk"><input type="checkbox" id="showWords"> Số tiền bằng chữ</label>
     </div>
+    <label class="f" style="margin-top:8px"><span>Độ rộng cột</span><select id="colWidthMode"><option value="view">Theo độ rộng cột trong view Lark</option><option value="auto">Tự động theo nội dung</option></select></label>
+    <p class="muted" style="margin:-4px 0 8px">Muốn đổi: kéo mép cột trong view rồi bấm "Tải lại dữ liệu".</p>
     <div class="row" style="margin-top:8px">
       <label class="f"><span>Khổ giấy</span><select id="orientation"><option value="landscape">A4 ngang</option><option value="portrait">A4 dọc</option></select></label>
       <label class="f"><span>Cỡ chữ</span><select id="fontSize"><option value="8.5">Nhỏ</option><option value="9.5">Vừa</option><option value="11">Lớn</option></select></label>
@@ -122,7 +124,7 @@ const DEFAULTS = {
   sumFieldNames: null,
   moneyFieldName: 'Thành tiền',
   showStt: true, showWords: true,
-  orientation: 'landscape', fontSize: '9.5',
+  orientation: 'landscape', fontSize: '9.5', colWidthMode: 'view',
   place: '',
   signers: [
     { role: 'Người lập biểu', name: '' },
@@ -328,7 +330,10 @@ async function selectView(viewId) {
   const metas = await S.view.getFieldMetaList();
   let visible = null;
   try { visible = new Set(await S.view.getVisibleFieldIdList()); } catch (e) {}
-  S.cols = metas.filter((m) => (!visible || visible.has(m.id)) && m.type !== 17).map((m) => ({ id: m.id, name: m.name, type: m.type }));
+  S.cols = metas.filter((m) => (!visible || visible.has(m.id)) && m.type !== 17).map((m) => ({ id: m.id, name: m.name, type: m.type, width: null }));
+  await Promise.all(S.cols.map(async (c) => {
+    try { const w = await S.view.getFieldWidth(c.id); if (typeof w === 'number' && w > 0) c.width = w; } catch (e) {}
+  }));
   const [raw, str] = await Promise.all([fetchAll(S.table, viewId, false), fetchAll(S.table, viewId, true)]);
   const strById = new Map(str.map((r) => [r.recordId, r.fields]));
   S.rows = raw.map((r) => {
@@ -346,7 +351,8 @@ function loadDemo() {
   const names = ['Nguyễn Văn An', 'Trần Thị Bình', 'Lê Minh Châu', 'Phạm Thu Dung', 'Hoàng Gia Huy', 'Vũ Ngọc Lan', 'Đỗ Quang Minh', 'Bùi Thanh Nga'];
   const pos = [['Phục vụ', 35000], ['Chảo', 80000], ['Thớt', 50000]];
   const cols = ['Mã số', 'Vị trí làm', 'Giờ vào', 'Giờ về', 'Tổng giờ', 'Nghỉ', 'Tăng ca', 'Thành giờ', 'Đơn giá', 'Đổ vỡ', 'Thành tiền', 'Ghi chú'];
-  S.cols = cols.map((name, i) => ({ id: 'f' + i, name }));
+  const demoWidths = [300, 90, 120, 120, 70, 60, 60, 70, 90, 80, 110, 120];
+  S.cols = cols.map((name, i) => ({ id: 'f' + i, name, width: demoWidths[i] }));
   S.allFields = [...S.cols, { id: 'fd', name: 'Ngày', type: 5 }];
   S.rows = [];
   let seed = 7;
@@ -476,6 +482,7 @@ function fillForm() {
   $('#showWords').checked = !!st.showWords;
   $('#orientation').value = st.orientation;
   $('#fontSize').value = st.fontSize;
+  $('#colWidthMode').value = st.colWidthMode || 'view';
   setLogo(st.logo);
   renderSigners();
 }
@@ -530,6 +537,14 @@ function buildPrintHtml() {
   const cols = S.cols;
   const isNum = (c) => S.numericCols.has(c.id);
 
+  const useWidths = st.colWidthMode !== 'auto' && cols.length && cols.every((c) => c.width > 0);
+  let colgroup = '';
+  if (useWidths) {
+    const sttW = st.showStt ? 48 : 0;
+    const total = cols.reduce((a, c) => a + c.width, 0) + sttW;
+    const pct = (w) => (w / total * 100).toFixed(2) + '%';
+    colgroup = `<colgroup>${st.showStt ? `<col style="width:${pct(sttW)}">` : ''}${cols.map((c) => `<col style="width:${pct(c.width)}">`).join('')}</colgroup>`;
+  }
   const head = `<tr>${st.showStt ? '<th class="stt">STT</th>' : ''}${cols.map((c) => `<th>${esc(c.name)}</th>`).join('')}</tr>`;
   const body = rows.map((r, i) => `<tr>${st.showStt ? `<td class="c">${i + 1}</td>` : ''}${cols.map((c) => {
     const v = r.str[c.id] ?? cellText(r.raw[c.id]);
@@ -576,6 +591,9 @@ thead{display:table-header-group}
 tr{break-inside:avoid;page-break-inside:avoid}
 td.num{text-align:right;white-space:nowrap}
 td.c,th.stt{text-align:center;white-space:nowrap}
+table.fixed{table-layout:fixed}
+table.fixed td,table.fixed th{overflow-wrap:anywhere}
+table.fixed td.num{white-space:normal}
 tr.total td{font-weight:bold;background:#f3f5f8}
 .words{margin:3mm 0 0}
 .end{break-inside:avoid;page-break-inside:avoid}
@@ -592,7 +610,7 @@ tr.total td{font-weight:bold;background:#f3f5f8}
   <div class="head">${brand}<div class="meta">Ngày in: ${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}</div></div>
   <h1>${esc(st.title)}</h1>
   <p class="period">${esc(period)}</p>
-  <table><thead>${head}</thead><tbody>${body || `<tr><td class="empty" colspan="${cols.length + (st.showStt ? 1 : 0)}">Không có dữ liệu trong kỳ đã chọn.</td></tr>`}${totalRow}</tbody></table>
+  <table class="${useWidths ? 'fixed' : ''}">${colgroup}<thead>${head}</thead><tbody>${body || `<tr><td class="empty" colspan="${cols.length + (st.showStt ? 1 : 0)}">Không có dữ liệu trong kỳ đã chọn.</td></tr>`}${totalRow}</tbody></table>
   <div class="end">${words}${signBlock}</div>
 </div></body></html>`;
 }
@@ -626,7 +644,7 @@ function bindEvents() {
   document.querySelectorAll('[data-range]').forEach((b) => b.addEventListener('click', () => setRange(b.dataset.range)));
   for (const k of ['title', 'company', 'companySub', 'place']) $('#' + k).addEventListener('input', (e) => { S.settings[k] = e.target.value; saveSettings(); });
   for (const k of ['showStt', 'showWords']) $('#' + k).addEventListener('change', (e) => { S.settings[k] = e.target.checked; saveSettings(); });
-  for (const k of ['orientation', 'fontSize']) $('#' + k).addEventListener('change', (e) => { S.settings[k] = e.target.value; saveSettings(); });
+  for (const k of ['orientation', 'fontSize', 'colWidthMode']) $('#' + k).addEventListener('change', (e) => { S.settings[k] = e.target.value; saveSettings(); });
   $('#sumCols').addEventListener('change', () => {
     S.settings.sumFieldNames = [...document.querySelectorAll('[data-sum]')].filter((x) => x.checked).map((x) => x.dataset.sum);
     saveSettings(); refreshStats();
