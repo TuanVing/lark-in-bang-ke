@@ -164,10 +164,26 @@ function cellText(v) {
   return '';
 }
 
-function cellNumber(raw, str) {
+/* Field types that store numbers but are not quantities: date/time, phone, auto number, url. */
+const NON_NUMERIC_TYPES = new Set([5, 1001, 1002, 13, 1005, 15]);
+
+function parseNumStr(s) {
+  s = String(s ?? '').trim();
+  if (!s) return null;
+  const m = s.match(/^([\s\p{Sc}]*)(-?[\d.,]*\d)(\s*(?:\p{Sc}|đ|vnđ|vnd|%|h|giờ)?\s*)$/iu);
+  if (!m) return null;
+  let core = m[2];
+  if (/^\-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(core)) core = core.replace(/\./g, '').replace(',', '.');
+  else core = core.replace(/,/g, '');
+  const n = Number(core);
+  return isFinite(n) ? n : null;
+}
+
+function cellNumber(raw, str, type) {
+  if (NON_NUMERIC_TYPES.has(type)) return null;
   if (typeof raw === 'number' && isFinite(raw)) return raw;
   if (Array.isArray(raw) && raw.length && raw.every((x) => typeof x === 'number')) return raw.reduce((a, b) => a + b, 0);
-  return null;
+  return parseNumStr(str);
 }
 
 /* Detects how Lark formatted a sample number string and formats a total the same way. */
@@ -360,10 +376,12 @@ function computeNumericCols() {
   S.numericCols = new Set();
   for (const c of S.cols) {
     let nums = 0, other = 0;
+    if (NON_NUMERIC_TYPES.has(c.type)) continue;
     for (const r of S.rows) {
-      const raw = r.raw[c.id];
-      if (raw == null || raw === '' || (Array.isArray(raw) && !raw.length)) continue;
-      if (cellNumber(raw) != null) nums++; else other++;
+      const raw = r.raw[c.id], str = r.str[c.id];
+      const empty = (raw == null || raw === '' || (Array.isArray(raw) && !raw.length)) && !String(str ?? '').trim();
+      if (empty) continue;
+      if (cellNumber(raw, str, c.type) != null) nums++; else other++;
     }
     if (nums > 0 && other === 0) S.numericCols.add(c.id);
   }
@@ -407,7 +425,7 @@ function totals(rows) {
   for (const c of sumCols()) {
     let sum = 0, sample = '';
     for (const r of rows) {
-      const n = cellNumber(r.raw[c.id]);
+      const n = cellNumber(r.raw[c.id], r.str[c.id], c.type);
       if (n != null) { sum += n; if (!sample && r.str[c.id]) sample = r.str[c.id]; }
     }
     out[c.id] = { sum, text: formatLike(sample, Math.round(sum * 10000) / 10000) };
@@ -433,7 +451,7 @@ function refreshStats() {
   $('#statRows').textContent = rows.length.toLocaleString('vi-VN');
   const mc = moneyCol();
   if (mc) {
-    const t = totals(rows)[mc.id] || (() => { let s = 0, sample = ''; for (const r of rows) { const n = cellNumber(r.raw[mc.id]); if (n != null) { s += n; sample = sample || r.str[mc.id]; } } return { text: formatLike(sample, s) }; })();
+    const t = totals(rows)[mc.id] || (() => { let s = 0, sample = ''; for (const r of rows) { const n = cellNumber(r.raw[mc.id], r.str[mc.id], mc.type); if (n != null) { s += n; sample = sample || r.str[mc.id]; } } return { text: formatLike(sample, s) }; })();
     $('#statMoneyLabel').textContent = 'Tổng ' + mc.name.toLowerCase();
     $('#statMoney').textContent = t.text;
   } else {
