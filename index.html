@@ -39,6 +39,12 @@ button.link{border:0;background:none;color:var(--accent);padding:0;height:auto}
 .logo-row{display:flex;gap:8px;align-items:center}
 .logo-row img{max-height:32px;max-width:90px;border:1px solid var(--line);border-radius:4px;background:#fff}
 .muted{color:var(--muted);font-size:12px}
+table.cols{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:8px}
+table.cols th{font-size:11px;font-weight:600;color:var(--muted);text-align:center;padding:4px;border-bottom:1px solid var(--line)}
+table.cols th:first-child{text-align:left}
+table.cols td{padding:3px 4px;border-bottom:1px solid var(--line)}
+table.cols td:not(:first-child){text-align:center;width:44px}
+table.cols tr.off td:first-child{color:var(--muted)}
 #fallback{display:none;margin-top:8px}
 #fallback.show{display:block}
 </style>
@@ -80,16 +86,11 @@ button.link{border:0;background:none;color:var(--accent);padding:0;height:auto}
 
   <section>
     <h2>Bảng số liệu</h2>
-    <label class="f"><span>Cột luôn in</span></label>
-    <div id="fixedCols" class="chks"></div>
-    <label class="f" style="margin-top:8px"><span>Cột in thêm (tùy chọn)</span></label>
-    <div id="extraCols" class="chks"></div>
-    <p class="muted" style="margin:4px 0 8px">Chỉ cột Thành tiền được tính tổng.</p>
-    <div class="chks">
-      <label class="chk"><input type="checkbox" id="showStt"> Cột STT</label>
-      <label class="chk"><input type="checkbox" id="showWords"> Số tiền bằng chữ</label>
-      <label class="chk"><input type="checkbox" id="timeOnly"> Cột ngày giờ chỉ in giờ</label>
-    </div>
+    <p class="muted" style="margin:0 0 6px">Tích <b>In</b> để đưa cột vào bản in, tích <b>Tổng</b> để tính tổng cột đó. Số tiền bằng chữ đọc theo cột tiền được tính tổng.</p>
+    <table class="cols">
+      <thead><tr><th>Cột</th><th>In</th><th>Tổng</th></tr></thead>
+      <tbody id="colTable"></tbody>
+    </table>
     <label class="f" style="margin-top:8px"><span>Độ rộng cột</span><select id="colWidthMode"><option value="view">Theo độ rộng cột trong view Lark</option><option value="auto">Tự động theo nội dung</option></select></label>
     <p class="muted" style="margin:-4px 0 8px">Muốn đổi: kéo mép cột trong view rồi bấm "Tải lại dữ liệu".</p>
     <div class="row" style="margin-top:8px">
@@ -105,7 +106,7 @@ button.link{border:0;background:none;color:var(--accent);padding:0;height:auto}
     <button type="button" id="addSigner">+ Thêm người ký</button>
   </section>
 
-  <p class="muted" style="margin-top:14px">Phiên bản 1.6 (01/12/2026)</p>
+  <p class="muted" style="margin-top:14px">Phiên bản 1.7 (01/12/2026)</p>
   <div id="fallback">
     <p class="muted">Không mở được cửa sổ in. Bạn có thể tải file in về rồi mở bằng trình duyệt để in:</p>
     <a id="dlLink" download="bang-ke.html">Tải file bản in (.html)</a>
@@ -126,6 +127,8 @@ const DEFAULTS = {
   company: '', companySub: '', logo: '',
   dateFieldName: 'Ngày',
   extraFieldNames: null,
+  printFieldNames: null,
+  totalFieldNames: null,
   showStt: true, showWords: true, timeOnly: true,
   orientation: 'landscape', fontSize: '9.5', colWidthMode: 'view',
   place: '',
@@ -137,8 +140,8 @@ const DEFAULTS = {
   tableId: '', viewId: ''
 };
 
-/* Columns always printed (in view order) and the only column that gets a total. */
-const FIXED_COLS = ['Mã số', 'Giờ vào', 'Giờ về', 'Thành giờ', 'Đơn giá', 'Thành tiền'];
+/* Defaults used until the user ticks columns: these are printed, and MONEY_COL is totalled. */
+const DEFAULT_PRINT = ['Mã số', 'Giờ vào', 'Giờ về', 'Thành giờ', 'Đơn giá', 'Thành tiền'];
 const MONEY_COL = 'Thành tiền';
 
 const S = { demo: false, bitable: null, table: null, view: null, viewName: '', cols: [], allCols: [], allFields: [], rows: [], numericCols: new Set(), dateCols: new Set(), settings: structuredClone(DEFAULTS) };
@@ -447,20 +450,32 @@ function filteredRows() {
   });
 }
 
-const isFixed = (c) => FIXED_COLS.includes(c.name);
-function extraSelected(c) {
-  const names = S.settings.extraFieldNames;
-  return Array.isArray(names) ? names.includes(c.name) : !!c.visible;
+function isPrinted(c) {
+  const names = S.settings.printFieldNames;
+  if (Array.isArray(names)) return names.includes(c.name);
+  const extra = S.settings.extraFieldNames;
+  return DEFAULT_PRINT.includes(c.name) || (Array.isArray(extra) ? extra.includes(c.name) : !!c.visible);
 }
-/* Printed columns: fixed ones plus ticked optional ones, in view order. */
+function isTotalled(c) {
+  const names = Array.isArray(S.settings.totalFieldNames) ? S.settings.totalFieldNames : [MONEY_COL];
+  return names.includes(c.name);
+}
+/* Printed columns in view order. */
 function applyColumns() {
-  S.cols = S.allCols.filter((c) => isFixed(c) || extraSelected(c));
+  S.cols = S.allCols.filter(isPrinted);
 }
 
-function sumCols() { const mc = moneyCol(); return mc ? [mc] : []; }
+function sumCols() { return S.cols.filter((c) => S.numericCols.has(c.id) && isTotalled(c)); }
 
+function isCurrencyCol(c) {
+  if (/tiền|giá|lương|phí|vỡ/i.test(c.name)) return true;
+  const sample = S.rows.map((r) => r.str[c.id]).find((s) => s && String(s).trim());
+  return /[₫$€]|đ\b|vnd|vnđ/i.test(sample || '');
+}
+/* Column read out in words: the first totalled money column, else the first totalled column. */
 function moneyCol() {
-  return S.cols.find((c) => c.name === MONEY_COL) || null;
+  const sc = sumCols();
+  return sc.find(isCurrencyCol) || null;
 }
 
 function totals(rows) {
@@ -480,15 +495,16 @@ function totals(rows) {
 function refreshAll() {
   computeNumericCols();
   applyColumns();
-  const fixed = S.allCols.filter(isFixed);
-  const missing = FIXED_COLS.filter((n) => !fixed.some((c) => c.name === n));
-  $('#fixedCols').innerHTML = fixed.map((c) => `<label class="chk" style="cursor:default"><input type="checkbox" checked disabled> ${esc(c.name)}</label>`).join('')
-    + (missing.length ? `<span class="muted" style="grid-column:1/-1">Không tìm thấy trường: ${esc(missing.join(', '))}</span>` : '');
-  const extras = S.allCols.filter((c) => !isFixed(c));
-  $('#extraCols').innerHTML = extras.length
-    ? extras.map((c) => `<label class="chk"><input type="checkbox" data-extra="${esc(c.name)}"${extraSelected(c) ? ' checked' : ''}> ${esc(c.name)}</label>`).join('')
-    : '<span class="muted">Không có cột nào khác.</span>';
+  renderColTable();
   refreshStats();
+}
+
+function renderColTable() {
+  $('#colTable').innerHTML = S.allCols.length ? S.allCols.map((c) => {
+    const printed = isPrinted(c), numeric = S.numericCols.has(c.id);
+    const total = numeric ? `<input type="checkbox" data-total="${esc(c.name)}"${isTotalled(c) ? ' checked' : ''}${printed ? '' : ' disabled'} aria-label="Tính tổng ${esc(c.name)}">` : '';
+    return `<tr class="${printed ? '' : 'off'}"><td>${esc(c.name)}</td><td><input type="checkbox" data-print="${esc(c.name)}"${printed ? ' checked' : ''} aria-label="In cột ${esc(c.name)}"></td><td>${total}</td></tr>`;
+  }).join('') : '<tr><td colspan="3" class="muted">View không có cột nào.</td></tr>';
 }
 
 function refreshStats() {
@@ -517,9 +533,6 @@ function renderSigners() {
 function fillForm() {
   const st = S.settings;
   for (const k of ['title', 'company', 'companySub', 'place']) $('#' + k).value = st[k] || '';
-  $('#showStt').checked = !!st.showStt;
-  $('#showWords').checked = !!st.showWords;
-  $('#timeOnly').checked = st.timeOnly !== false;
   $('#orientation').value = st.orientation;
   $('#fontSize').value = st.fontSize;
   $('#colWidthMode').value = st.colWidthMode || 'view';
@@ -566,7 +579,7 @@ function resizeImage(file, maxSide = 360) {
 
 /* ---------- print document ---------- */
 function buildPrintHtml() {
-  const st = S.settings;
+  const st = { ...S.settings, showStt: true, showWords: true, timeOnly: true };
   const rows = filteredRows();
   const tot = totals(rows);
   const mc = moneyCol();
@@ -696,11 +709,11 @@ function bindEvents() {
   $('#toDate').addEventListener('change', refreshStats);
   document.querySelectorAll('[data-range]').forEach((b) => b.addEventListener('click', () => setRange(b.dataset.range)));
   for (const k of ['title', 'company', 'companySub', 'place']) $('#' + k).addEventListener('input', (e) => { S.settings[k] = e.target.value; saveSettings(); });
-  for (const k of ['showStt', 'showWords', 'timeOnly']) $('#' + k).addEventListener('change', (e) => { S.settings[k] = e.target.checked; saveSettings(); });
   for (const k of ['orientation', 'fontSize', 'colWidthMode']) $('#' + k).addEventListener('change', (e) => { S.settings[k] = e.target.value; saveSettings(); });
-  $('#extraCols').addEventListener('change', () => {
-    S.settings.extraFieldNames = [...document.querySelectorAll('[data-extra]')].filter((x) => x.checked).map((x) => x.dataset.extra);
-    saveSettings(); applyColumns(); refreshStats();
+  $('#colTable').addEventListener('change', () => {
+    S.settings.printFieldNames = [...document.querySelectorAll('[data-print]')].filter((x) => x.checked).map((x) => x.dataset.print);
+    S.settings.totalFieldNames = [...document.querySelectorAll('[data-total]')].filter((x) => x.checked).map((x) => x.dataset.total);
+    saveSettings(); applyColumns(); renderColTable(); refreshStats();
   });
   $('#signers').addEventListener('input', (e) => {
     const i = e.target.dataset.signer;

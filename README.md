@@ -52,11 +52,12 @@ Cách dưới đây dùng **GitHub Pages**.
 - Người ký: chức danh và họ tên. Thêm hoặc xóa tùy ý.
 - Nơi lập (in ra "Hà Nội, ngày … tháng … năm …").
 
-### Cột in ra
-- **Luôn in:** Mã số, Giờ vào, Giờ về, Thành giờ, Đơn giá, Thành tiền.
-- **Tùy chọn:** mọi cột khác của bảng đều có ô tích trong mục **Cột in thêm**. Lựa chọn được lưu trong Base.
-- **Tính tổng:** chỉ cột **Thành tiền**.
-- Thứ tự cột theo thứ tự trong view **Bảng kê thanh toán**; muốn đổi thứ tự thì kéo cột trong view.
+### Cột in ra và tính tổng
+Mục **Bảng số liệu** liệt kê mọi trường trong view, mỗi trường có:
+- Ô **In**: tích để đưa cột vào bản in.
+- Ô **Tổng** (chỉ có ở cột số): tích để in tổng cột đó ở dòng TỔNG CỘNG.
+
+**Số tiền bằng chữ** đọc theo cột tiền được tích Tổng (ví dụ Thành tiền). Cột STT, số tiền bằng chữ và cột ngày giờ chỉ in giờ luôn bật. Lựa chọn được lưu trong Base. Thứ tự cột theo thứ tự trong view **Bảng kê thanh toán**; muốn đổi thứ tự thì kéo cột trong view.
 
 ### Muốn chỉnh độ rộng cột?
 Mặc định, bản in chia độ rộng các cột **theo đúng tỷ lệ độ rộng cột trong view** (mục "Độ rộng cột" trong tiện ích: *Theo độ rộng cột trong view Lark*).
