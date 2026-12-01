@@ -52,8 +52,11 @@ Cách dưới đây dùng **GitHub Pages**.
 - Người ký: chức danh và họ tên. Thêm hoặc xóa tùy ý.
 - Nơi lập (in ra "Hà Nội, ngày … tháng … năm …").
 
-### Muốn đổi cột in ra?
-Tiện ích in **đúng các cột đang hiện trong view**, theo thứ tự trong view. Muốn thêm, bớt hoặc đổi thứ tự cột thì sửa ngay ở view **Bảng kê thanh toán** trong Lark (Customize Field), không cần sửa mã.
+### Cột in ra
+- **Luôn in:** Mã số, Giờ vào, Giờ về, Thành giờ, Đơn giá, Thành tiền.
+- **Tùy chọn:** mọi cột khác của bảng đều có ô tích trong mục **Cột in thêm**. Lựa chọn được lưu trong Base.
+- **Tính tổng:** chỉ cột **Thành tiền**.
+- Thứ tự cột theo thứ tự trong view **Bảng kê thanh toán**; muốn đổi thứ tự thì kéo cột trong view.
 
 ### Muốn chỉnh độ rộng cột?
 Mặc định, bản in chia độ rộng các cột **theo đúng tỷ lệ độ rộng cột trong view** (mục "Độ rộng cột" trong tiện ích: *Theo độ rộng cột trong view Lark*).

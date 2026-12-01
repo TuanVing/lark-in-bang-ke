@@ -46,7 +46,7 @@ button.link{border:0;background:none;color:var(--accent);padding:0;height:auto}
 <body>
 <main>
   <h1>In bảng kê</h1>
-  <p class="sub">Tạo bản in A4 từ view đang chọn. Cột in ra là các cột đang hiện trong view, theo đúng thứ tự.</p>
+  <p class="sub">Tạo bản in A4 từ view đang chọn. Chọn cột in ở mục "Bảng số liệu"; thứ tự cột theo view.</p>
   <div id="msg" class="msg"></div>
 
   <section>
@@ -80,9 +80,11 @@ button.link{border:0;background:none;color:var(--accent);padding:0;height:auto}
 
   <section>
     <h2>Bảng số liệu</h2>
-    <label class="f"><span>Cột tính tổng</span></label>
-    <div id="sumCols" class="chks"></div>
-    <label class="f" style="margin-top:8px"><span>Cột tiền (đọc bằng chữ)</span><select id="moneyCol"></select></label>
+    <label class="f"><span>Cột luôn in</span></label>
+    <div id="fixedCols" class="chks"></div>
+    <label class="f" style="margin-top:8px"><span>Cột in thêm (tùy chọn)</span></label>
+    <div id="extraCols" class="chks"></div>
+    <p class="muted" style="margin:4px 0 8px">Chỉ cột Thành tiền được tính tổng.</p>
     <div class="chks">
       <label class="chk"><input type="checkbox" id="showStt"> Cột STT</label>
       <label class="chk"><input type="checkbox" id="showWords"> Số tiền bằng chữ</label>
@@ -103,7 +105,7 @@ button.link{border:0;background:none;color:var(--accent);padding:0;height:auto}
     <button type="button" id="addSigner">+ Thêm người ký</button>
   </section>
 
-  <p class="muted" style="margin-top:14px">Phiên bản 1.5 (01/12/2026)</p>
+  <p class="muted" style="margin-top:14px">Phiên bản 1.6 (01/12/2026)</p>
   <div id="fallback">
     <p class="muted">Không mở được cửa sổ in. Bạn có thể tải file in về rồi mở bằng trình duyệt để in:</p>
     <a id="dlLink" download="bang-ke.html">Tải file bản in (.html)</a>
@@ -123,8 +125,7 @@ const DEFAULTS = {
   title: 'BẢNG KÊ THANH TOÁN PART-TIME',
   company: '', companySub: '', logo: '',
   dateFieldName: 'Ngày',
-  sumFieldNames: null,
-  moneyFieldName: 'Thành tiền',
+  extraFieldNames: null,
   showStt: true, showWords: true, timeOnly: true,
   orientation: 'landscape', fontSize: '9.5', colWidthMode: 'view',
   place: '',
@@ -136,7 +137,11 @@ const DEFAULTS = {
   tableId: '', viewId: ''
 };
 
-const S = { demo: false, bitable: null, table: null, view: null, viewName: '', cols: [], allFields: [], rows: [], numericCols: new Set(), dateCols: new Set(), settings: structuredClone(DEFAULTS) };
+/* Columns always printed (in view order) and the only column that gets a total. */
+const FIXED_COLS = ['Mã số', 'Giờ vào', 'Giờ về', 'Thành giờ', 'Đơn giá', 'Thành tiền'];
+const MONEY_COL = 'Thành tiền';
+
+const S = { demo: false, bitable: null, table: null, view: null, viewName: '', cols: [], allCols: [], allFields: [], rows: [], numericCols: new Set(), dateCols: new Set(), settings: structuredClone(DEFAULTS) };
 
 /* ---------- helpers ---------- */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -322,7 +327,7 @@ async function selectTable(tableId, preferViewId) {
 }
 
 async function selectView(viewId) {
-  if (!viewId) { S.cols = []; S.rows = []; refreshAll(); showMsg('Bảng này chưa có view dạng lưới (Grid).', 'err'); return; }
+  if (!viewId) { S.cols = []; S.allCols = []; S.rows = []; refreshAll(); showMsg('Bảng này chưa có view dạng lưới (Grid).', 'err'); return; }
   showMsg('Đang tải dữ liệu…', 'warn');
   S.settings.tableId = (await S.table.getMeta()).id;
   S.settings.viewId = viewId;
@@ -332,8 +337,8 @@ async function selectView(viewId) {
   const metas = await S.view.getFieldMetaList();
   let visible = null;
   try { visible = new Set(await S.view.getVisibleFieldIdList()); } catch (e) {}
-  S.cols = metas.filter((m) => (!visible || visible.has(m.id)) && m.type !== 17).map((m) => ({ id: m.id, name: m.name, type: m.type, width: null }));
-  await Promise.all(S.cols.map(async (c) => {
+  S.allCols = metas.filter((m) => m.type !== 17).map((m) => ({ id: m.id, name: m.name, type: m.type, width: null, visible: !visible || visible.has(m.id) }));
+  await Promise.all(S.allCols.map(async (c) => {
     try { const w = await S.view.getFieldWidth(c.id); if (typeof w === 'number' && w > 0) c.width = w; } catch (e) {}
   }));
   const [raw, str] = await Promise.all([fetchAll(S.table, viewId, false), fetchAll(S.table, viewId, true)]);
@@ -354,8 +359,9 @@ function loadDemo() {
   const pos = [['Phục vụ', 35000], ['Chảo', 80000], ['Thớt', 50000]];
   const cols = ['Mã số', 'Vị trí làm', 'Giờ vào', 'Giờ về', 'Tổng giờ', 'Nghỉ', 'Tăng ca', 'Thành giờ', 'Đơn giá', 'Đổ vỡ', 'Thành tiền', 'Ghi chú'];
   const demoWidths = [300, 90, 120, 120, 70, 60, 60, 70, 90, 80, 110, 120];
-  S.cols = cols.map((name, i) => ({ id: 'f' + i, name, width: demoWidths[i], type: i === 2 || i === 3 ? 5 : undefined }));
-  S.allFields = [...S.cols, { id: 'fd', name: 'Ngày', type: 5 }];
+  S.allCols = cols.map((name, i) => ({ id: 'f' + i, name, width: demoWidths[i], type: i === 2 || i === 3 ? 5 : undefined, visible: true }));
+  S.allCols.push({ id: 'f12', name: 'Tên nhân viên', width: 140, visible: false }, { id: 'f13', name: 'Số điện thoại', width: 110, type: 13, visible: false }, { id: 'fd', name: 'Ngày', width: 100, type: 5, visible: false });
+  S.allFields = [...S.allCols];
   S.rows = [];
   let seed = 7;
   const rnd = (n) => { seed = (seed * 9301 + 49297) % 233280; return Math.floor((seed / 233280) * n); };
@@ -368,7 +374,7 @@ function loadDemo() {
     const inT = new Date(2026, 10, day, startH, startM), outT = new Date(inT.getTime() + hours * 3600e3);
     const t = (x) => `${x.getFullYear()}/${pad(x.getMonth() + 1)}/${pad(x.getDate())} ${pad(x.getHours())}:${pad(x.getMinutes())}`;
     const raw = { f0: null, f2: inT.getTime(), f3: outT.getTime(), f4: hours, f5: off || null, f6: ot || null, f7: paid, f8: price, f9: broke || null, f10: money, fd: new Date(2026, 10, day).getTime() };
-    const str = { f0: `${name} - ${p} - ${pad(day)}/11/2026 - Ca ${pad(startH)}:00`, f1: p, f2: t(inT), f3: t(outT), f4: hours.toFixed(1), f5: off ? off.toFixed(1) : '', f6: ot ? String(ot) : '', f7: paid.toFixed(1), f8: '₫' + price.toLocaleString('en-US'), f9: broke ? '₫' + broke.toLocaleString('en-US') : '', f10: '₫' + money.toLocaleString('en-US'), f11: broke ? 'Làm vỡ 2 bát' : '' };
+    const str = { f0: `${name} - ${p} - ${pad(day)}/11/2026 - Ca ${pad(startH)}:00`, f1: p, f2: t(inT), f3: t(outT), f4: hours.toFixed(1), f5: off ? off.toFixed(1) : '', f6: ot ? String(ot) : '', f7: paid.toFixed(1), f8: '₫' + price.toLocaleString('en-US'), f9: broke ? '₫' + broke.toLocaleString('en-US') : '', f10: '₫' + money.toLocaleString('en-US'), f11: broke ? 'Làm vỡ 2 bát' : '', f12: name, f13: '09' + String(10000000 + names.indexOf(name) * 1234567).slice(0, 8), fd: `2026/11/${pad(day)}` };
     S.rows.push({ id: 'r' + i, raw, str, sortKey: inT.getTime() });
   }
   S.rows.sort((a, b) => a.sortKey - b.sortKey);
@@ -386,7 +392,7 @@ const DATE_STR_RE = /\d{4}[\/\-.]\d{1,2}[\/\-.]\d{1,2}|\d{1,2}[\/\-.]\d{1,2}[\/\
 /* A column is a date/time column if its field type says so, or every non-empty displayed value looks like a date. */
 function computeDateCols() {
   S.dateCols = new Set();
-  for (const c of S.cols) {
+  for (const c of S.allCols) {
     if (DATE_TYPES.has(c.type)) { S.dateCols.add(c.id); continue; }
     let dates = 0, other = 0;
     for (const r of S.rows) {
@@ -404,7 +410,7 @@ function computeDateCols() {
 function computeNumericCols() {
   computeDateCols();
   S.numericCols = new Set();
-  for (const c of S.cols) {
+  for (const c of S.allCols) {
     let nums = 0, other = 0;
     if (NON_NUMERIC_TYPES.has(c.type) || S.dateCols.has(c.id)) continue;
     for (const r of S.rows) {
@@ -441,14 +447,20 @@ function filteredRows() {
   });
 }
 
-function sumCols() {
-  const names = S.settings.sumFieldNames;
-  if (!names) { const mc = moneyCol(); return mc ? [mc] : []; }
-  return S.cols.filter((c) => S.numericCols.has(c.id) && names.includes(c.name));
+const isFixed = (c) => FIXED_COLS.includes(c.name);
+function extraSelected(c) {
+  const names = S.settings.extraFieldNames;
+  return Array.isArray(names) ? names.includes(c.name) : !!c.visible;
+}
+/* Printed columns: fixed ones plus ticked optional ones, in view order. */
+function applyColumns() {
+  S.cols = S.allCols.filter((c) => isFixed(c) || extraSelected(c));
 }
 
+function sumCols() { const mc = moneyCol(); return mc ? [mc] : []; }
+
 function moneyCol() {
-  return S.cols.find((c) => c.name === S.settings.moneyFieldName && S.numericCols.has(c.id)) || null;
+  return S.cols.find((c) => c.name === MONEY_COL) || null;
 }
 
 function totals(rows) {
@@ -467,13 +479,15 @@ function totals(rows) {
 /* ---------- UI ---------- */
 function refreshAll() {
   computeNumericCols();
-  const numeric = S.cols.filter((c) => S.numericCols.has(c.id));
-  const chosen = new Set(sumCols().map((c) => c.id));
-  $('#sumCols').innerHTML = numeric.length
-    ? numeric.map((c) => `<label class="chk"><input type="checkbox" data-sum="${esc(c.name)}"${chosen.has(c.id) ? ' checked' : ''}> ${esc(c.name)}</label>`).join('')
-    : '<span class="muted">View không có cột số.</span>';
-  const mc = moneyCol();
-  $('#moneyCol').innerHTML = '<option value="">(Không)</option>' + numeric.map((c) => `<option value="${esc(c.name)}"${mc && mc.id === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+  applyColumns();
+  const fixed = S.allCols.filter(isFixed);
+  const missing = FIXED_COLS.filter((n) => !fixed.some((c) => c.name === n));
+  $('#fixedCols').innerHTML = fixed.map((c) => `<label class="chk" style="cursor:default"><input type="checkbox" checked disabled> ${esc(c.name)}</label>`).join('')
+    + (missing.length ? `<span class="muted" style="grid-column:1/-1">Không tìm thấy trường: ${esc(missing.join(', '))}</span>` : '');
+  const extras = S.allCols.filter((c) => !isFixed(c));
+  $('#extraCols').innerHTML = extras.length
+    ? extras.map((c) => `<label class="chk"><input type="checkbox" data-extra="${esc(c.name)}"${extraSelected(c) ? ' checked' : ''}> ${esc(c.name)}</label>`).join('')
+    : '<span class="muted">Không có cột nào khác.</span>';
   refreshStats();
 }
 
@@ -684,11 +698,10 @@ function bindEvents() {
   for (const k of ['title', 'company', 'companySub', 'place']) $('#' + k).addEventListener('input', (e) => { S.settings[k] = e.target.value; saveSettings(); });
   for (const k of ['showStt', 'showWords', 'timeOnly']) $('#' + k).addEventListener('change', (e) => { S.settings[k] = e.target.checked; saveSettings(); });
   for (const k of ['orientation', 'fontSize', 'colWidthMode']) $('#' + k).addEventListener('change', (e) => { S.settings[k] = e.target.value; saveSettings(); });
-  $('#sumCols').addEventListener('change', () => {
-    S.settings.sumFieldNames = [...document.querySelectorAll('[data-sum]')].filter((x) => x.checked).map((x) => x.dataset.sum);
-    saveSettings(); refreshStats();
+  $('#extraCols').addEventListener('change', () => {
+    S.settings.extraFieldNames = [...document.querySelectorAll('[data-extra]')].filter((x) => x.checked).map((x) => x.dataset.extra);
+    saveSettings(); applyColumns(); refreshStats();
   });
-  $('#moneyCol').addEventListener('change', (e) => { S.settings.moneyFieldName = e.target.value; saveSettings(); refreshStats(); });
   $('#signers').addEventListener('input', (e) => {
     const i = e.target.dataset.signer;
     if (i == null) return;
