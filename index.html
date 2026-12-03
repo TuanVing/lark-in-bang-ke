@@ -106,7 +106,7 @@ table.cols tr.off td:first-child{color:var(--muted)}
     <button type="button" id="addSigner">+ Thêm người ký</button>
   </section>
 
-  <p class="muted" style="margin-top:14px">Phiên bản 1.7 (01/12/2026)</p>
+  <p class="muted" style="margin-top:14px">Phiên bản 1.8 (03/12/2026)</p>
   <div id="fallback">
     <p class="muted">Không mở được cửa sổ in. Bạn có thể tải file in về rồi mở bằng trình duyệt để in:</p>
     <a id="dlLink" download="bang-ke.html">Tải file bản in (.html)</a>
@@ -410,13 +410,16 @@ function computeDateCols() {
   }
 }
 
+/* A column can be totalled when every non-empty cell IN THE SELECTED DATE RANGE is a number.
+   Rows outside the range (e.g. a formula error last month) no longer block the total. */
 function computeNumericCols() {
   computeDateCols();
+  const rows = filteredRows();
   S.numericCols = new Set();
   for (const c of S.allCols) {
     let nums = 0, other = 0;
     if (NON_NUMERIC_TYPES.has(c.type) || S.dateCols.has(c.id)) continue;
-    for (const r of S.rows) {
+    for (const r of rows) {
       const raw = r.raw[c.id], str = r.str[c.id];
       const empty = (raw == null || raw === '' || (Array.isArray(raw) && !raw.length)) && !String(str ?? '').trim();
       if (empty) continue;
@@ -499,6 +502,13 @@ function refreshAll() {
   refreshStats();
 }
 
+/* Date range or date field changed: re-check which columns can be totalled, then redraw. */
+function refreshRange() {
+  computeNumericCols();
+  renderColTable();
+  refreshStats();
+}
+
 function renderColTable() {
   $('#colTable').innerHTML = S.allCols.length ? S.allCols.map((c) => {
     const printed = isPrinted(c), numeric = S.numericCols.has(c.id);
@@ -554,7 +564,7 @@ function setRange(kind) {
     $('#fromDate').value = ymd(new Date(y, m, 1));
     $('#toDate').value = ymd(new Date(y, m + 1, 0));
   }
-  refreshStats();
+  refreshRange();
 }
 
 function resizeImage(file, maxSide = 360) {
@@ -704,9 +714,9 @@ function bindEvents() {
   $('#tableSel').addEventListener('change', async (e) => { if (S.demo) return; try { await selectTable(e.target.value); } catch (err) { showMsg('Không tải được bảng: ' + err.message, 'err'); } });
   $('#viewSel').addEventListener('change', async (e) => { if (S.demo) return; try { await selectView(e.target.value); } catch (err) { showMsg('Không tải được view: ' + err.message, 'err'); } });
   $('#reloadBtn').addEventListener('click', async () => { if (S.demo) return refreshAll(); try { await selectView($('#viewSel').value); } catch (err) { showMsg('Không tải được dữ liệu: ' + err.message, 'err'); } });
-  $('#dateField').addEventListener('change', (e) => { S.settings.dateFieldName = e.target.value; saveSettings(); refreshStats(); });
-  $('#fromDate').addEventListener('change', refreshStats);
-  $('#toDate').addEventListener('change', refreshStats);
+  $('#dateField').addEventListener('change', (e) => { S.settings.dateFieldName = e.target.value; saveSettings(); refreshRange(); });
+  $('#fromDate').addEventListener('change', refreshRange);
+  $('#toDate').addEventListener('change', refreshRange);
   document.querySelectorAll('[data-range]').forEach((b) => b.addEventListener('click', () => setRange(b.dataset.range)));
   for (const k of ['title', 'company', 'companySub', 'place']) $('#' + k).addEventListener('input', (e) => { S.settings[k] = e.target.value; saveSettings(); });
   for (const k of ['orientation', 'fontSize', 'colWidthMode']) $('#' + k).addEventListener('change', (e) => { S.settings[k] = e.target.value; saveSettings(); });
